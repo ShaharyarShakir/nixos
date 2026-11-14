@@ -4,6 +4,8 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
+    nixpkgs-25-05.url = "github:NixOS/nixpkgs/nixos-25.05";
+
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -33,6 +35,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-25-05,
       home-manager,
       nix-snapd,
       cubic-src,
@@ -42,6 +45,7 @@
       # =========================================================================
       # PACKAGES
       # =========================================================================
+      packages.x86_64-linux.multipass = nixpkgs-25-05.legacyPackages.x86_64-linux.multipass;
       packages.x86_64-linux.cubic =
         let
           pkgs = import nixpkgs {
@@ -68,6 +72,7 @@
       nixosModules.nvidia-sync = import ./modules/nvidia-sync.nix;
       nixosModules.cubic = import ./modules/cubic.nix;
       nixosModules.dev-vms = import ./modules/lima.nix;
+      nixosModules.multipass = import ./modules/multipass.nix;
 
       # =========================================================================
       # SYSTEM CONFIGURATION
@@ -83,6 +88,7 @@
           ./modules/cubic.nix
           ./modules/lima.nix
           ./modules/nvidia-sync.nix
+          ./modules/multipass.nix
 
           home-manager.nixosModules.home-manager
 

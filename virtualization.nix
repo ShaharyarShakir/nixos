@@ -17,6 +17,8 @@
 
   programs.virt-manager.enable = true;
 
+  services.multipass.enable = true;
+
   environment.etc."qemu/firmware/60-edk2-x86_64.json".source =
     "${pkgs.qemu}/share/qemu/firmware/60-edk2-x86_64.json";
 
