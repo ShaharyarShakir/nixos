@@ -1,8 +1,6 @@
 { pkgs, ... }:
 
 {
-  services.snap.enable = true;
-
   environment.systemPackages = with pkgs; [
     virt-viewer
   ];

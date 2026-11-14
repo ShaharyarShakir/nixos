@@ -11,11 +11,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nix-snapd = {
-      url = "github:nix-community/nix-snapd";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     voom = {
       url = "github:mjrusso/voom";
     };
@@ -37,7 +32,6 @@
       nixpkgs,
       nixpkgs-25-05,
       home-manager,
-      nix-snapd,
       cubic-src,
       ...
     }@inputs:
@@ -83,7 +77,6 @@
         specialArgs = { inherit inputs; };
 
         modules = [
-          nix-snapd.nixosModules.default
           ./configuration.nix
           ./modules/cubic.nix
           ./modules/lima.nix

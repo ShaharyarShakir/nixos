@@ -80,7 +80,6 @@ in
   };
 
   home.sessionPath = [
-    "/snap/bin"
     # Puro (Flutter)
     "${home}/.puro/bin"
     "${home}/.puro/shared/pub_cache/bin"
