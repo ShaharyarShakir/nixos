@@ -59,6 +59,13 @@
           };
         in
         pkgs.callPackage ./packages/nvidia-sync.nix { };
+      packages.x86_64-linux.kiri =
+        let
+          pkgs = import nixpkgs {
+            system = "x86_64-linux";
+          };
+        in
+        pkgs.callPackage ./packages/kiri.nix { };
 
       # =========================================================================
       # MODULE REFS
@@ -67,6 +74,7 @@
       nixosModules.cubic = import ./modules/cubic.nix;
       nixosModules.dev-vms = import ./modules/lima.nix;
       nixosModules.multipass = import ./modules/multipass.nix;
+      nixosModules.kiri = import ./modules/kiri.nix;
 
       # =========================================================================
       # SYSTEM CONFIGURATION
@@ -82,6 +90,8 @@
           ./modules/lima.nix
           ./modules/nvidia-sync.nix
           ./modules/multipass.nix
+          ./modules/kiri.nix
+          ./modules/media-server.nix
 
           home-manager.nixosModules.home-manager
 
