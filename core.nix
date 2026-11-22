@@ -107,17 +107,6 @@ environment.systemPackages = with pkgs; [
   # flatpak
   services.flatpak.enable = true; 
 
-  # Native XDCC Manager service (package and module live in
-  # packages/xdcc-manager.nix and modules/xdcc-manager.nix; secrets in
-  # /etc/xdcc-manager/secrets).
-  services.xdcc-manager = {
-    enable = true;
-  };
-
-  # go-xdcc provides the live NIBL search/batch download backend through its
-  # local control socket.
-  services.goxdcc.enable = true;
-
   # Allow unfree packages
 
   services.upower.enable = true;

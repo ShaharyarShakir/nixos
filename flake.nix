@@ -59,8 +59,6 @@
           };
         in
         pkgs.callPackage ./packages/nvidia-sync.nix { };
-      packages.x86_64-linux.go-xdcc = nixpkgs.legacyPackages.x86_64-linux.callPackage ./packages/go-xdcc.nix { };
-      packages.x86_64-linux.xdcc-manager = nixpkgs.legacyPackages.x86_64-linux.callPackage ./packages/xdcc-manager.nix { };
 
       # =========================================================================
       # MODULE REFS
@@ -70,8 +68,6 @@
       nixosModules.dev-vms = import ./modules/lima.nix;
       nixosModules.multipass = import ./modules/multipass.nix;
       nixosModules.hostnames = import ./modules/hostnames.nix;
-      nixosModules.go-xdcc = import ./modules/goxdcc.nix;
-      nixosModules.xdcc-manager = import ./modules/xdcc-manager.nix;
 
       # =========================================================================
       # SYSTEM CONFIGURATION
@@ -87,10 +83,7 @@
           ./modules/lima.nix
           ./modules/nvidia-sync.nix
           ./modules/multipass.nix
-          ./modules/media-server.nix
           ./modules/hostnames.nix
-          ./modules/goxdcc.nix
-          ./modules/xdcc-manager.nix
 
           home-manager.nixosModules.home-manager
 
