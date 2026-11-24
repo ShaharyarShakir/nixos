@@ -59,15 +59,25 @@
           };
         in
         pkgs.callPackage ./packages/nvidia-sync.nix { };
+      packages.x86_64-linux.t3-code =
+        let
+          pkgs = import nixpkgs {
+            system = "x86_64-linux";
+          };
+        in
+        pkgs.callPackage ./packages/t3-code.nix {
+          tailscale = pkgs.callPackage ./packages/tailscale.nix { };
+        };
 
       # =========================================================================
       # MODULE REFS
       # =========================================================================
       nixosModules.nvidia-sync = import ./modules/nvidia-sync.nix;
       nixosModules.cubic = import ./modules/cubic.nix;
+      nixosModules.t3-code = import ./modules/t3-code.nix;
       nixosModules.dev-vms = import ./modules/lima.nix;
       nixosModules.multipass = import ./modules/multipass.nix;
-      nixosModules.hostnames = import ./modules/hostnames.nix;
+      nixosModules.media-server = import ./modules/media-server.nix;
 
       # =========================================================================
       # SYSTEM CONFIGURATION
@@ -80,10 +90,11 @@
         modules = [
           ./configuration.nix
           ./modules/cubic.nix
+          ./modules/t3-code.nix
           ./modules/lima.nix
           ./modules/nvidia-sync.nix
           ./modules/multipass.nix
-          ./modules/hostnames.nix
+          ./modules/media-server.nix
 
           home-manager.nixosModules.home-manager
 

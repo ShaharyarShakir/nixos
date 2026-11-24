@@ -4,7 +4,7 @@
   swapDevices = [
     {
       device = "/var/lib/swapfile";
-      size = 12 * 1024;
+      size = 6 * 1024; # shrunk from 12 GiB to make room for the 20 GiB media disk
     }
   ];
 

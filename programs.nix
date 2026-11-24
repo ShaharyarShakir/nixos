@@ -38,6 +38,7 @@
     distrobox
     wezterm
     wvkbd
+    voxtype
   ];
 
 }
