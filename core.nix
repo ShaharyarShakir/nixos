@@ -82,6 +82,13 @@
   
   # ssh agent config
   services.openssh.enable = true;
+
+  # Tailscale VPN (log in once after switching: sudo tailscale up)
+  services.tailscale.enable = true;
+  # Pinned to the official 1.104.7 build (security fix); nixpkgs only has 1.98.10 for now
+  services.tailscale.package = pkgs.callPackage ./packages/tailscale.nix { };
+  # Lets T3 Code (running as your user) manage Tailscale, e.g. its HTTPS route
+  services.tailscale.extraSetFlags = [ "--operator=shaharyar" ];
   programs.ssh.startAgent = true;
 
    # nix ld
