@@ -386,6 +386,32 @@ in
       qbittorrent.serviceConfig.UMask = lib.mkForce "0002";
       jellyfin.environment.LIBVA_DRIVER_NAME = "iHD";
     }
+    {
+      # Publish the localhost-only web UIs on the tailnet (HTTPS, tailnet members
+      # only): https://nixos.<tailnet>.ts.net:<port>. Jellyfin (8096) and Seerr
+      # (5055) already listen on all interfaces, so they need no proxy.
+      media-tailscale-serve = {
+        description = "Expose media web UIs over Tailscale";
+        wantedBy = [ "multi-user.target" ];
+        after = [
+          "tailscaled.service"
+          "network-online.target"
+        ];
+        wants = [ "network-online.target" ];
+        path = [ config.services.tailscale.package ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          Restart = "on-failure";
+          RestartSec = 30;
+        };
+        script = ''
+          for p in ${toString (with ports; [ qbittorrent sonarr radarr prowlarr ])}; do
+            tailscale serve --bg --https="$p" "http://127.0.0.1:$p"
+          done
+        '';
+      };
+    }
     (lib.genAttrs mediaServices (_: {
       after = [
         "media-state-reset.service"

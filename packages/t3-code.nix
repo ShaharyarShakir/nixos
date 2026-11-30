@@ -22,6 +22,15 @@ appimageTools.wrapType2 {
   # T3 Code calls the tailscale CLI for its Tailscale HTTPS route
   extraPkgs = _: [ tailscale ];
 
+  # The desktop app gets its own home so it never collides with the
+  # background server (modules/t3-code.nix), which owns ~/.t3
+  extraPreBwrapCmds = ''
+    export T3CODE_HOME="$HOME/.t3-desktop"
+  '';
+
+  # The server runs the CLI bundled in the extracted AppImage
+  passthru = { inherit extracted; };
+
   extraInstallCommands = ''
     for f in ${extracted}/*.desktop; do
       install -Dm444 "$f" "$out/share/applications/${pname}.desktop"

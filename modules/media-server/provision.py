@@ -354,6 +354,44 @@ def provision_jellyfin(cfg, secrets):
     return {"api_key": api_key, "user_id": auth["User"]["Id"], "token": token}
 
 
+def provision_notify(cfg, secrets, jellyfin):
+    """Tell Jellyfin to rescan as soon as Sonarr/Radarr import or delete something."""
+    if jellyfin is None:
+        log("notify: Jellyfin is not ready, skipping")
+        return
+    jf = urllib.parse.urlparse(cfg["hosts"]["jellyfin"])
+    key = secrets["arr_api_key"]
+    for app in ("sonarr", "radarr"):
+        base = cfg["hosts"][app] + "/api/v3"
+        if any(n["name"] == "Jellyfin" for n in call("GET", base + "/notification", key)):
+            continue
+        schema = next(
+            n for n in call("GET", base + "/notification/schema", key)
+            if n["implementation"] == "MediaBrowser"
+        )
+        schema["name"] = "Jellyfin"
+        for flag in (
+            "onDownload", "onUpgrade", "onRename", "onMovieDelete", "onMovieFileDelete",
+            "onSeriesDelete", "onEpisodeFileDelete", "onMovieAdded", "onSeriesAdd",
+        ):
+            if flag in schema:
+                schema[flag] = flag in (
+                    "onDownload", "onUpgrade", "onRename", "onMovieDelete",
+                    "onMovieFileDelete", "onSeriesDelete", "onEpisodeFileDelete",
+                )
+        field_values(
+            schema["fields"],
+            host=jf.hostname,
+            port=jf.port or 8096,
+            useSsl=False,
+            apiKey=jellyfin["api_key"],
+            notify=False,
+            updateLibrary=True,
+        )
+        call("POST", base + "/notification?forceSave=true", key, schema)
+        log(f"{app}: Jellyfin library-update notification")
+
+
 # --------------------------------------------------------------------------
 # Seerr
 # --------------------------------------------------------------------------
@@ -568,7 +606,7 @@ clients:
 def main():
     cfg = json.load(open(sys.argv[1]))
     secrets = json.load(open(cfg["secrets_file"]))
-    stages = sys.argv[2:] or ["arr", "prowlarr", "jellyfin", "seerr", "janitorr", "search"]
+    stages = sys.argv[2:] or ["arr", "prowlarr", "jellyfin", "notify", "seerr", "janitorr", "search"]
     state = {}
     failures = []
 
@@ -585,6 +623,7 @@ def main():
     run("arr", lambda: [provision_arr(a, cfg, secrets) for a in ("sonarr", "radarr")])
     run("prowlarr", lambda: provision_prowlarr(cfg, secrets))
     state["jellyfin"] = run("jellyfin", lambda: provision_jellyfin(cfg, secrets))
+    run("notify", lambda: provision_notify(cfg, secrets, state["jellyfin"]))
     state["seerr"] = run("seerr", lambda: provision_seerr(cfg, secrets, state["jellyfin"]))
     run("janitorr", lambda: provision_janitorr(cfg, secrets, state))
     run("search", lambda: search_missing(cfg, secrets))
