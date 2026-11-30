@@ -29,4 +29,10 @@
       pkgs.sddm-astronaut
     ];
   };
+
+  # Secret storage for apps like T3 Code, unlocked with the login password
+  services.gnome.gnome-keyring.enable = true;
+  security.pam.services.sddm.enableGnomeKeyring = true;
+  # core.nix already runs ssh-agent; only one SSH agent is allowed
+  services.gnome.gcr-ssh-agent.enable = false;
 }

@@ -4,6 +4,8 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+
     nixpkgs-25-05.url = "github:NixOS/nixpkgs/nixos-25.05";
 
     home-manager = {
@@ -31,6 +33,7 @@
       self,
       nixpkgs,
       nixpkgs-25-05,
+      nixpkgs-unstable,
       home-manager,
       cubic-src,
       ...
@@ -59,6 +62,17 @@
           };
         in
         pkgs.callPackage ./packages/nvidia-sync.nix { };
+      packages.x86_64-linux.android-lite =
+        let
+          pkgs = import nixpkgs {
+            system = "x86_64-linux";
+            config.allowUnfree = true;
+            config.android_sdk.accept_license = true;
+          };
+        in
+        pkgs.callPackage ./packages/android-lite.nix { };
+      packages.x86_64-linux.ios-lite =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./packages/ios-lite.nix { };
       packages.x86_64-linux.t3-code =
         let
           pkgs = import nixpkgs {
@@ -75,6 +89,8 @@
       nixosModules.nvidia-sync = import ./modules/nvidia-sync.nix;
       nixosModules.cubic = import ./modules/cubic.nix;
       nixosModules.t3-code = import ./modules/t3-code.nix;
+      nixosModules.android-lite = import ./modules/android-lite.nix;
+      nixosModules.ios-lite = import ./modules/ios-lite.nix;
       nixosModules.dev-vms = import ./modules/lima.nix;
       nixosModules.multipass = import ./modules/multipass.nix;
       nixosModules.media-server = import ./modules/media-server.nix;
@@ -89,8 +105,29 @@
 
         modules = [
           ./configuration.nix
+          (
+            { pkgs, ... }:
+            let
+              unstable = import nixpkgs-unstable {
+                system = "x86_64-linux";
+                config.allowUnfree = true;
+              };
+            in
+            {
+              # AI / dev CLIs tracked from nixpkgs-unstable for latest versions
+              environment.systemPackages = [
+                unstable.claude-code
+                unstable.antigravity
+                unstable.codex
+                unstable.gh
+                unstable.opencode
+              ];
+            }
+          )
           ./modules/cubic.nix
           ./modules/t3-code.nix
+          ./modules/android-lite.nix
+          ./modules/ios-lite.nix
           ./modules/lima.nix
           ./modules/nvidia-sync.nix
           ./modules/multipass.nix

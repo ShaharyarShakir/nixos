@@ -75,11 +75,18 @@ in
 
     PURO_ROOT = "${home}/.puro";
 
+    ANDROID_HOME = "${home}/Android";
+    ANDROID_SDK_ROOT = "${home}/Android";
+
     ZEPHYR_TOOLCHAIN_HOME = "${home}/Downloads/zephyr-sdk-0.17.0";
     ZEPHYR_SDK_INSTALL_DIR = "${home}/zephyr-sdk-0.17.0";
   };
 
   home.sessionPath = [
+    # Android SDK (installed by android_setup.sh)
+    "${home}/Android/cmdline-tools/latest/bin"
+    "${home}/Android/platform-tools"
+
     # Puro (Flutter)
     "${home}/.puro/bin"
     "${home}/.puro/shared/pub_cache/bin"
