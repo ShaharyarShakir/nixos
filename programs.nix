@@ -39,6 +39,8 @@
     wezterm
     wvkbd
     voxtype
+    (pkgs.callPackage ./packages/openidea.nix { })
+    (pkgs.callPackage ./packages/herdr-app.nix { })
   ];
 
 }

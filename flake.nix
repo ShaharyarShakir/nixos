@@ -62,15 +62,8 @@
           };
         in
         pkgs.callPackage ./packages/nvidia-sync.nix { };
-      packages.x86_64-linux.android-lite =
-        let
-          pkgs = import nixpkgs {
-            system = "x86_64-linux";
-            config.allowUnfree = true;
-            config.android_sdk.accept_license = true;
-          };
-        in
-        pkgs.callPackage ./packages/android-lite.nix { };
+      packages.x86_64-linux.phone =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./packages/phone.nix { };
       packages.x86_64-linux.ios-lite =
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./packages/ios-lite.nix { };
       packages.x86_64-linux.t3-code =
@@ -89,7 +82,7 @@
       nixosModules.nvidia-sync = import ./modules/nvidia-sync.nix;
       nixosModules.cubic = import ./modules/cubic.nix;
       nixosModules.t3-code = import ./modules/t3-code.nix;
-      nixosModules.android-lite = import ./modules/android-lite.nix;
+      nixosModules.phone = import ./modules/phone.nix;
       nixosModules.ios-lite = import ./modules/ios-lite.nix;
       nixosModules.dev-vms = import ./modules/lima.nix;
       nixosModules.multipass = import ./modules/multipass.nix;
@@ -121,12 +114,13 @@
                 unstable.codex
                 unstable.gh
                 unstable.opencode
+                unstable.code-cursor
               ];
             }
           )
           ./modules/cubic.nix
           ./modules/t3-code.nix
-          ./modules/android-lite.nix
+          ./modules/phone.nix
           ./modules/ios-lite.nix
           ./modules/lima.nix
           ./modules/nvidia-sync.nix

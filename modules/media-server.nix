@@ -392,7 +392,7 @@ in
       # (5055) already listen on all interfaces, so they need no proxy.
       media-tailscale-serve = {
         description = "Expose media web UIs over Tailscale";
-        wantedBy = [ "multi-user.target" ];
+        # Started by a timer so it never delays login
         after = [
           "tailscaled.service"
           "network-online.target"
@@ -507,7 +507,7 @@ in
       # search again for titles that had no seeders yet.
       media-provision = {
         description = "Provision media stack";
-        wantedBy = [ "multi-user.target" ];
+        # Started by a timer so it never delays login
         after = map (n: "${n}.service") mediaServices ++ [
           "media-secrets.service"
           "media-dirs.service"
@@ -533,9 +533,15 @@ in
     }
   ];
 
+  systemd.timers.media-tailscale-serve = {
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnBootSec = "30s";
+  };
+
   systemd.timers.media-provision = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
+      OnBootSec = "1min";
       OnCalendar = "daily";
       Persistent = true;
     };
