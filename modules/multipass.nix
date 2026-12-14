@@ -72,6 +72,10 @@ in
       };
 
       serviceConfig = {
+        # This kernel has no legacy iptables. multipassd falls back to
+        # iptables-legacy when iptables-nft has no rules or chains, so create an
+        # empty chain first. The "-" ignores "chain already exists".
+        ExecStartPre = "-${pkgs.iptables}/bin/iptables-nft --wait -N MULTIPASS-USE-NFT";
         ExecStart = "${cfg.package}/bin/multipassd --logger platform --verbosity ${cfg.logLevel}";
         ExecStartPost = "${pkgs.writeShellScript "multipass-post-start" ''
           for i in $(${pkgs.coreutils}/bin/seq 1 50); do

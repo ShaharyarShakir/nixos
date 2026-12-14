@@ -43,6 +43,7 @@
       # PACKAGES
       # =========================================================================
       packages.x86_64-linux.multipass = nixpkgs-25-05.legacyPackages.x86_64-linux.multipass;
+      packages.x86_64-linux.quickemu-tui = nixpkgs.legacyPackages.x86_64-linux.callPackage ./packages/quickemu-tui { };
       packages.x86_64-linux.cubic =
         let
           pkgs = import nixpkgs {

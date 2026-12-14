@@ -185,6 +185,8 @@ let
   ];
 in
 {
+  imports = [ ./media-on-demand.nix ];
+
   # ================================================================ storage
   # A fixed-size ext4 image keeps all media inside a hard 20 GiB budget, so a
   # runaway download can never fill the root disk. The image is sparse: it only
