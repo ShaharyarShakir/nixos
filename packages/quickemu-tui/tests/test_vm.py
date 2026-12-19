@@ -2,7 +2,7 @@ import os, shutil, socket, subprocess, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
-from quickemu_tui import cloud
+from quickemu_tui import cloud, integrate
 from quickemu_tui.vm import VM, check_free, parse_forwards, read_conf, read_forwards, set_conf, set_forwards
 
 
@@ -65,6 +65,34 @@ class DeleteSafety(Base):
     def test_symlink_out_of_the_folder(self):
         os.symlink("/tmp", self.root / "link")
         self.assertFalse(self.vm("link/disk.qcow2").safe_to_delete)
+
+
+class Integrate(Base):
+    def test_share_protects_ssh_keys(self):
+        with mock.patch.object(Path, "home", return_value=self.root):
+            (self.root / ".ssh").mkdir()
+            (self.root / "code").mkdir()
+            self.assertEqual(integrate.check_share(str(self.root / "code")), str((self.root / "code").resolve()))
+            self.assertEqual(integrate.check_share(""), "")
+            for bad in (str(self.root), str(self.root / ".ssh"), "/", "relative", str(self.root / "nope")):
+                with self.assertRaises(ValueError, msg=bad):
+                    integrate.check_share(bad)
+
+    def test_ssh_include_goes_first_and_once(self):
+        config, ours = self.root / "config", self.root / "hosts"
+        config.write_text("Host old\n    User me\n")
+        self.assertFalse(integrate.included(config, ours))
+        integrate.add_include(config, ours)
+        self.assertTrue(integrate.included(config, ours))
+        text = config.read_text()
+        self.assertLess(text.index("Include"), text.index("Host old"))
+        self.assertTrue(text.endswith("Host old\n    User me\n"))
+
+    def test_hosts_file(self):
+        conf = self.conf('disk_img="a/disk.qcow2"\nssh_port="2201"\ntui_user="dev"\n')
+        integrate.write_ssh_hosts(self.root / "hosts", {"a": VM(conf, self.root)})
+        self.assertIn("Host qvm-a\n    HostName 127.0.0.1\n    Port 2201\n    User dev",
+                      (self.root / "hosts").read_text())
 
 
 @unittest.skipUnless(shutil.which("xorriso") and shutil.which("qemu-img"), "needs xorriso and qemu-img")
