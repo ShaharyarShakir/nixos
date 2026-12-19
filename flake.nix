@@ -114,6 +114,7 @@
                 unstable.antigravity
                 unstable.codex
                 unstable.gh
+                unstable.glab
                 unstable.opencode
                 unstable.code-cursor
               ];
