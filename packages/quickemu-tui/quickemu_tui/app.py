@@ -1,21 +1,30 @@
 """A terminal UI for quickemu."""
-import asyncio, csv, io, os, re, shlex, subprocess, tempfile
+import asyncio, csv, io, json, os, re, shlex, subprocess, sys, tempfile
 from pathlib import Path
-from pathlib import Path
+
+from rich.text import Text
 
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, OptionList, RichLog, Static
+from textual.widgets import Button, DataTable, Footer, Input, Label, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
+from textual.worker import WorkerCancelled, WorkerFailed
 
-from . import cloud, integrate
+from . import cloud, integrate, view
+from .jobs import Job
 from .vm import (GIB, VM, VM_DIR, check_free, disk_free, list_vms, mem_available, parse_forwards, read_forwards,
                  set_conf, set_forwards, size_bytes, ssh_answers)
 
-COLUMNS = ("VM", "Status", "RAM", "CPUs", "Disk used", "SSH port")
+COLUMNS = ("VM", "Status", "RAM", "CPUs", "Disk", "SSH")
+
+EMPTY = """[b]No virtual machines yet[/b]
+
+[reverse] i [/]  ready-to-use cloud VM
+
+[reverse] n [/]  install from an ISO   """
 
 
 class Confirm(ModalScreen[bool]):
@@ -26,10 +35,12 @@ class Confirm(ModalScreen[bool]):
         self.question = question
 
     def compose(self) -> ComposeResult:
-        with Vertical(classes="box"):
+        with Vertical(classes="box") as box:
+            box.border_title = "Are you sure?"
             yield Label(self.question, markup=False)
-            yield Button("Cancel", id="no")
-            yield Button("Yes, do it", id="yes", variant="error")
+            with Horizontal(classes="buttons"):
+                yield Button("Cancel", id="no")
+                yield Button("Yes, do it", id="yes", variant="error")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         self.dismiss(event.button.id == "yes")
@@ -45,12 +56,14 @@ class Ask(ModalScreen):
         self.title_text, self.fields, self.check = title, fields, check
 
     def compose(self) -> ComposeResult:
-        with VerticalScroll(classes="box"):
-            yield Label(self.title_text, markup=False)
+        with VerticalScroll(classes="box") as box:
+            box.border_title = self.title_text
             for key, label, value in self.fields:
-                yield Label(label)
+                yield Label(label, classes="field", markup=False)
                 yield Input(value, id=key, password=key == "password")
-            yield Button("Save (Enter)", variant="primary")
+            with Horizontal(classes="buttons"):
+                yield Button("Cancel", id="cancel")
+                yield Button("OK  ⏎", variant="primary")
 
     def submit(self) -> None:
         values = {i.id: i.value.strip() for i in self.query(Input)}
@@ -62,20 +75,28 @@ class Ask(ModalScreen):
                 return
         self.dismiss(values)
 
-    on_input_submitted = on_button_pressed = lambda self, _: self.submit()
+    def on_input_submitted(self) -> None:
+        self.submit()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel":
+            self.dismiss(None)
+        else:
+            self.submit()
 
 
 class Picker(ModalScreen):
     """Type to filter a list; returns the chosen value."""
-    BINDINGS = [("escape", "dismiss(None)", "Back"), ("down", "move(1)", "Down"), ("up", "move(-1)", "Up")]
+    BINDINGS = [("escape", "dismiss(None)", "Back"), ("down", "move(1)", "Down"), ("up", "move(-1)", "Up"),
+                ("pagedown", "page(1)", "Page down"), ("pageup", "page(-1)", "Page up")]
 
     def __init__(self, title: str, choices: list[tuple[str, object]]):
         super().__init__()
         self.title_text, self.choices = title, choices
 
     def compose(self) -> ComposeResult:
-        with Vertical(classes="box tall"):
-            yield Label(self.title_text, markup=False)
+        with Vertical(classes="box tall") as box:
+            box.border_title = self.title_text
             yield Input(placeholder="type to filter")
             yield OptionList()
 
@@ -86,8 +107,10 @@ class Picker(ModalScreen):
         lst = self.query_one(OptionList)
         lst.clear_options()
         words = needle.lower().split()
-        lst.add_options(Option(label, id=str(i)) for i, (label, _) in enumerate(self.choices)
-                        if all(w in label.lower() for w in words))
+        found = [(i, label) for i, (label, _) in enumerate(self.choices) if all(w in label.lower() for w in words)]
+        # Names that start with what was typed come first: "ubuntu" before "Edubuntu".
+        found.sort(key=lambda item: not item[1].lower().startswith(words[0] if words else ""))
+        lst.add_options(Option(label, id=str(i)) for i, label in found)
         if lst.option_count:
             lst.highlighted = 0
 
@@ -97,6 +120,10 @@ class Picker(ModalScreen):
     def action_move(self, step: int) -> None:
         lst = self.query_one(OptionList)
         lst.action_cursor_down() if step > 0 else lst.action_cursor_up()
+
+    def action_page(self, step: int) -> None:
+        lst = self.query_one(OptionList)
+        lst.action_page_down() if step > 0 else lst.action_page_up()
 
     def on_input_submitted(self) -> None:
         lst = self.query_one(OptionList)
@@ -110,87 +137,126 @@ class Picker(ModalScreen):
         self.dismiss(self.choices[int(option.id)][1])
 
 
+class Help(ModalScreen):
+    BINDINGS = [("escape,q,question_mark", "dismiss", "Close")]
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(classes="box") as box:
+            box.border_title = "Keys"
+            yield Static(HELP, markup=False)
+
+
+HELP = """n  new VM from an installer        i  new ready-to-use cloud VM
+s  start with a window             h  start headless
+x  shut down                       k  force off
+c  SSH                             o  open in VS Code
+g  window of the VM                m  share a folder
+r  RAM, CPU, disk size             f  port forwards
+p  snapshots                       e  edit the config
+d  delete                          z  cancel a download
+q  quit
+
+Arrows, PageUp/PageDown and the mouse wheel scroll lists. Esc closes a popup."""
+
+
 class QuickemuTUI(App):
     TITLE = "quickemu"
-    CSS = """
-    #main { height: 1fr; }
-    DataTable { width: 2fr; }
-    #details { width: 1fr; min-width: 30; border-left: solid $primary; padding: 0 1; }
-    RichLog { height: 10; border-top: solid $primary; }
-    ModalScreen { align: center middle; }
-    .box { width: 70; height: auto; max-height: 90%; border: round $primary; background: $surface; padding: 1 2; }
-    .tall { height: 80%; }
-    .box Button { margin-top: 1; width: 100%; }
-    """
+    ENABLE_COMMAND_PALETTE = False  # the keys cover everything, and the bar needs the room
+    CSS = view.CSS
     BINDINGS = [
         Binding("n", "new", "New"),
-        Binding("i", "cloud", "Cloud VM"),
+        Binding("i", "cloud", "Cloud"),
         Binding("s", "start('default')", "Start"),
         Binding("h", "start('none')", "Headless"),
-        Binding("x", "shutdown", "Shut down"),
-        Binding("k", "kill", "Kill"),
+        Binding("x", "shutdown", "Stop"),
+        Binding("k", "kill", "Kill", show=False),
         Binding("c", "ssh", "SSH"),
-        Binding("o", "vscode", "VS Code"),
-        Binding("g", "window", "Window"),
-        Binding("m", "share", "Share folder"),
-        Binding("r", "resources", "RAM/CPU"),
-        Binding("f", "forwards", "Ports"),
-        Binding("p", "snapshot", "Snapshot"),
-        Binding("e", "edit", "Edit conf"),
-        Binding("d", "delete", "Delete"),
+        Binding("o", "vscode", "Code"),
+        Binding("g", "window", "GUI"),
+        Binding("m", "share", "Share"),
+        Binding("r", "resources", "RAM/CPU", show=False),
+        Binding("f", "forwards", "Ports", show=False),
+        Binding("p", "snapshot", "Snapshot", show=False),
+        Binding("e", "edit", "Edit conf", show=False),
+        Binding("d", "delete", "Delete", show=False),
+        Binding("z", "cancel_job", "Cancel download", show=False),
+        Binding("question_mark", "help", "Keys", key_display="?"),
         Binding("q", "quit", "Quit"),
     ]
 
     def compose(self) -> ComposeResult:
-        yield Header()
+        yield Static(id="banner")
         with Horizontal(id="main"):
-            yield DataTable(cursor_type="row")
-            with VerticalScroll(id="details"):
-                yield Static(markup=False)
-        yield RichLog(wrap=True, markup=False)
-        yield Footer()
+            with Vertical(id="machines"):
+                yield DataTable(cursor_type="row", cell_padding=2)
+                yield Static(EMPTY, id="empty")
+            with VerticalScroll(id="side"):
+                yield Static(id="details")
+        yield Vertical(id="jobs")
+        with Vertical(id="activity"):
+            yield RichLog(wrap=True, markup=False, min_width=20)
+        yield Footer(compact=True)
 
     def on_mount(self) -> None:
         VM_DIR.mkdir(parents=True, exist_ok=True)
-        self.sub_title = str(VM_DIR)
+        self.theme = view.THEME
+        for selector, title in (("#machines", "Machines"), ("#side", "Details"), ("#jobs", "Downloads"),
+                                ("#activity", "Activity")):
+            self.query_one(selector).border_title = title
+        self.query_one("#jobs").display = False
         self.catalog: list[dict] = []
         self.vms: dict[str, VM] = {}
         self.busy: dict[str, str] = {}
+        self.jobs: dict[str, Job] = {}
         table = self.query_one(DataTable)
         for name in COLUMNS:
             table.add_column(name, key=name)
         self.catalog_task = self.run_worker(self.load_catalog(), group="catalog", exit_on_error=False)
         self.refresh_vms()
         self.set_interval(3, self.refresh_vms)
-        self.log_line("n installs a system, i makes a ready-to-use cloud VM."
-                      if not self.vms else f"{len(self.vms)} VM(s) found.")
+        self.log_line(f"VMs are kept in {VM_DIR}. Press ? to see every key.")
+
+    def on_resize(self, event) -> None:
+        # On a narrow terminal the list needs the whole width.
+        self.screen_stack[0].query_one("#side").display = event.size.width >= 100
 
     def log_line(self, text: str) -> None:
         text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text).rstrip()
         if text:
-            self.screen_stack[0].query_one(RichLog).write(text)
+            style = "bold" if text.startswith("$ ") else "red" if "ERROR" in text or text.startswith("Failed") else ""
+            self.screen_stack[0].query_one(RichLog).write(Text(text, style=style))
 
-    def status(self, vm: VM) -> str:
+    def state(self, vm: VM) -> str:
         if vm.name in self.busy:
-            return f"◌ {self.busy[vm.name]}"
+            return self.busy[vm.name]
         if not vm.running:
-            return "○ stopped"
-        return "● ssh ready" if vm.ssh_port and ssh_answers(vm.ssh_port) else "● running"
+            return "stopped"
+        return "ssh ready" if vm.ssh_port and ssh_answers(vm.ssh_port) else "running"
 
     def refresh_vms(self) -> None:
-        table = self.screen_stack[0].query_one(DataTable)
+        main = self.screen_stack[0]
+        table = main.query_one(DataTable)
         self.vms = list_vms(VM_DIR)
         for key in [k for k in table.rows if k.value not in self.vms]:
             table.remove_row(key)
+        running = 0
         for vm in self.vms.values():
-            cells = (vm.name, self.status(vm), vm.settings.get("ram", "auto"),
-                     vm.settings.get("cpu_cores", "auto"), vm.disk_used, vm.ssh_port if vm.running else "")
+            state = self.state(vm)
+            running += state in ("running", "ssh ready")
+            cells = (Text(vm.name), view.status(state), Text(vm.settings.get("ram", "auto")),
+                     Text(vm.settings.get("cpu_cores", "auto")),
+                     Text(vm.disk_used.replace("not created", "—")),
+                     Text(vm.ssh_port if vm.running else "—"))
             if vm.name not in table.rows:
                 table.add_row(*cells, key=vm.name)
                 continue
             for column, value in zip(COLUMNS, cells):
                 if table.get_cell(vm.name, column) != value:
                     table.update_cell(vm.name, column, value, update_width=True)
+        table.display = bool(self.vms)
+        main.query_one("#empty").display = not self.vms
+        main.query_one("#banner", Static).update(
+            view.banner(len(self.vms), running, mem_available(), disk_free(VM_DIR)))
         self.show_details()
 
     def current(self) -> VM | None:
@@ -200,23 +266,14 @@ class QuickemuTUI(App):
         return self.vms.get(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
 
     def show_details(self) -> None:
-        panel = self.screen_stack[0].query_one("#details Static", Static)
+        panel = self.screen_stack[0].query_one("#details", Static)
         if not (vm := self.current()):
-            panel.update("No VMs yet.")
+            panel.update(Text("Nothing selected.", style="dim"))
             return
         try:
-            conf = vm.conf.read_text(errors="replace")
-        except OSError:
-            return
-        lines = [vm.name, self.status(vm), f"folder: {vm.dir}", f"disk:   {vm.disk_used}",
-                 "ports:  " + (", ".join(read_forwards(vm.conf)) or "none")]
-        if vm.running and vm.ssh_port:
-            lines.append(f"ssh:    -p {vm.ssh_port} {vm.settings.get('tui_user', 'USER')}@localhost")
-        if folder := vm.settings.get("tui_share"):
-            lines += ["", f"share:  {folder}", f"in VM:  {integrate.GUEST_MOUNT}",
-                      "If it is not mounted, run in the VM:", f"  {integrate.MOUNT_COMMAND}"]
-        lines += ["", "config:", *(l for l in conf.splitlines() if l and not l.startswith("#!"))]
-        panel.update("\n".join(lines))
+            panel.update(view.details(vm, self.state(vm), VM_DIR))
+        except OSError:  # deleted while we were reading it
+            pass
 
     def on_data_table_row_highlighted(self) -> None:
         self.show_details()
@@ -253,6 +310,74 @@ class QuickemuTUI(App):
         self.busy[vm.name] = doing
         self.run_logged(["quickemu", "--vm", vm.conf.name, *args], vm.name)
         self.refresh_vms()
+
+    def start_job(self, key: str, title: str, cmd: list[str], stdin: str = "", done=None) -> None:
+        """Run a long command inside the TUI. done() is called only if it succeeds."""
+        if key in self.jobs:
+            self.notify(f"{title} is already running.", severity="warning")
+            return
+        job = self.jobs[key] = Job(key, title)
+        box = self.screen_stack[0].query_one("#jobs")
+        box.display = True
+        box.mount(job)
+        self.log_line(f"{title} started. You can keep using the TUI; z cancels.")
+        self.run_job(job, cmd, stdin, done)
+
+    @work(group="jobs")
+    async def run_job(self, job: Job, cmd: list[str], stdin: str, done) -> None:
+        code = None
+        try:
+            code = await job.run(cmd, VM_DIR, stdin, self.log_line)
+        except OSError as err:
+            self.log_line(str(err))
+        finally:
+            if job.proc and job.proc.returncode is None:  # we are leaving early
+                job.stop()
+        await job.remove()
+        # No await from here on: whoever sees the job gone also sees its result.
+        self.jobs.pop(job.key, None)
+        self.screen_stack[0].query_one("#jobs").display = bool(self.jobs)
+        if job.cancelled:
+            self.notify(f"Cancelled: {job.title}")
+        elif code:
+            self.notify(f"Failed: {job.title}. See the log below.", severity="error", timeout=15)
+        elif code == 0:
+            self.notify(f"Done: {job.title}")
+            self.refresh_vms()
+            if done:
+                done()
+
+    def select(self, name: str) -> None:
+        table = self.screen_stack[0].query_one(DataTable)
+        if name in table.rows:
+            table.move_cursor(row=table.get_row_index(name))
+
+    def action_cancel_job(self) -> None:
+        if not self.jobs:
+            self.notify("Nothing is downloading.")
+            return
+
+        def chosen(key):
+            if job := self.jobs.get(key):
+                job.stop()
+
+        self.push_screen(Picker("Cancel which one?", [(j.title, k) for k, j in self.jobs.items()]), chosen)
+
+    def action_help(self) -> None:
+        self.push_screen(Help())
+
+    async def action_quit(self) -> None:
+        if not self.jobs:
+            self.exit()
+            return
+
+        def answer(ok):
+            if ok:
+                for job in list(self.jobs.values()):
+                    job.stop()
+                self.set_timer(0.5, self.exit)
+
+        self.push_screen(Confirm("Quitting stops the downloads that are running. Quit anyway?"), answer)
 
     def in_terminal(self, cmd: list[str], pause: bool = True) -> None:
         """Hand the whole terminal to a command (downloads, ssh, editor)."""
@@ -518,22 +643,17 @@ class QuickemuTUI(App):
                                 [(label, key) for key, label in cloud.DISTROS.items()]), chosen)
 
     def build_cloud(self, distro: str, values: dict) -> None:
-        conf = None
-        with self.suspend():
-            try:
-                conf = cloud.create(VM_DIR, distro, values)
-            except KeyboardInterrupt:
-                print("\nCancelled.")
-            except Exception as err:  # show it here; the TUI must survive a failed download
-                print(f"\nFailed: {err}")
-            if not conf:
-                input("\nPress Enter to return to the list. ")
-        self.refresh_vms()
-        if conf:
-            self.log_line(f"Created {values['name']}. Starting it; SSH is ready after first boot, then press c.")
-            table = self.query_one(DataTable)
-            table.move_cursor(row=table.get_row_index(conf.stem))
-            self.action_start("none")
+        name = values["name"]
+
+        def created():
+            self.select(name)
+            self.log_line(f"Created {name}. Starting it; SSH is ready after first boot, then press c.")
+            if (vm := self.current()) and vm.name == name:
+                self.action_start("none")
+
+        # The values go over stdin so a password never shows in the process list.
+        self.start_job(f"cloud:{name}", f"Creating {name} ({cloud.DISTROS[distro]})",
+                       [sys.executable, "-u", "-P", "-m", "quickemu_tui.build", distro], json.dumps(values), created)
 
     async def load_catalog(self) -> None:
         """quickget takes several seconds to list everything, so this starts with the app."""
@@ -550,7 +670,11 @@ class QuickemuTUI(App):
     async def action_new(self) -> None:
         if not self.catalog:
             self.notify("Loading the list of systems…")
-            await self.catalog_task.wait()
+            try:
+                # Shielded: pressing n again cancels this wait, and must not cancel the loading itself.
+                await asyncio.shield(self.catalog_task.wait())
+            except (WorkerCancelled, WorkerFailed):
+                pass  # the app is closing, or loading failed: handled below
         if not self.catalog:
             self.notify("Could not get the system list from quickget.", severity="error")
             self.catalog_task = self.run_worker(self.load_catalog(), group="catalog", exit_on_error=False)
@@ -568,7 +692,8 @@ class QuickemuTUI(App):
             def chosen_release(row):
                 if row:
                     cmd = ["quickget", row["OS"], row["Release"]] + ([row["Option"]] if row["Option"] else [])
-                    self.low_disk(lambda: self.in_terminal(cmd))
+                    title = "Downloading " + " ".join(cmd[1:])
+                    self.low_disk(lambda: self.start_job("quickget:" + " ".join(cmd[1:]), title, cmd))
 
             self.push_screen(Picker(f"{names[system]}: release and edition", choices), chosen_release)
 

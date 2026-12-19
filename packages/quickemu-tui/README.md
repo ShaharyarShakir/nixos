@@ -12,6 +12,8 @@ VMs live in `~/VMs` (override with `QUICKEMU_VMS`).
 | `s` / `h` | Start with a window / headless |
 | `x` / `k` | Shut down / force off |
 | `c` | SSH |
+| `z` | Cancel a running download |
+| `?` | All keys |
 | `o` | Open the VM in VS Code (Remote-SSH extension, `code` on PATH) |
 | `g` | Window of the VM |
 | `m` | Share a host folder, seen at `/mnt/host` in the VM |
