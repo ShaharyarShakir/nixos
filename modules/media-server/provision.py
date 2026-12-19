@@ -135,6 +135,8 @@ def provision_arr(app, cfg, secrets):
             tier = limits["sd"]
         elif "720p" in name:
             tier = limits["hd720"]
+        elif "1080p" in name:
+            tier = limits["hd1080"]
         else:
             tier = {"min": 0, "preferred": 1, "max": 1}
         d["minSize"] = tier["min"]
@@ -166,14 +168,21 @@ def provision_arr(app, cfg, secrets):
         log(f"{app}: custom format x265")
     x265_id = cfs["x265"]["id"]
 
-    # Quality profile: 720p/480p only, no upgrades, x265 preferred
+    # Quality profile: 720p first, 1080p/480p fallbacks, no upgrades, x265 preferred
     profile_name = "Small 720p"
     profiles = {p["name"]: p for p in call("GET", base + "/qualityprofile", key)}
     schema = call("GET", base + "/qualityprofile/schema", key)
     wanted = set(cfg["allowed_qualities"])
     cutoff = None
+    def item_name(item):
+        return (item.get("quality") or {}).get("name") or item.get("name")
+
+    # Sonarr/Radarr list qualities worst to best and grab the best acceptable
+    # one, so order the allowed ones as configured (not by resolution).
+    order = cfg["allowed_qualities"]
+    schema["items"].sort(key=lambda i: order.index(item_name(i)) + 1 if item_name(i) in wanted else 0)
     for item in schema["items"]:
-        name = (item.get("quality") or {}).get("name") or item.get("name")
+        name = item_name(item)
         item["allowed"] = name in wanted
         for sub in item.get("items", []):
             sub["allowed"] = item["allowed"]

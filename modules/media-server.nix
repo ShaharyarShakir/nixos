@@ -12,7 +12,7 @@
 
 let
   # ---------------------------------------------------------------- knobs
-  mediaSizeGiB = 20;
+  mediaSizeGiB = 50;
   # Releases with fewer seeders than this are never grabbed (stuck torrents waste time).
   # Raise for reliability, lower for obscure or old titles.
   minSeeders = 5;
@@ -98,7 +98,13 @@ let
           hd720 = {
             min = 0;
             preferred = 4;
-            max = 12;
+            max = 14;
+          };
+          # Fallback tier: only used when no 720p release is acceptable
+          hd1080 = {
+            min = 0;
+            preferred = 8;
+            max = 18;
           };
         };
         movies = {
@@ -112,13 +118,24 @@ let
             preferred = 5;
             max = 10;
           };
+          hd1080 = {
+            min = 0;
+            preferred = 8;
+            max = 14;
+          };
         };
       };
+      # Worst to best: the grabber takes the best quality that has an
+      # acceptable (size-capped) release, so 1080p is a fallback that is only
+      # used when no 720p release fits.
       allowed_qualities = [
         "SDTV"
         "DVD"
         "WEB 480p"
         "Bluray-480p"
+        "HDTV-1080p"
+        "Bluray-1080p"
+        "WEB 1080p"
         "HDTV-720p"
         "WEB 720p"
         "Bluray-720p"
@@ -188,7 +205,7 @@ in
   imports = [ ./media-on-demand.nix ];
 
   # ================================================================ storage
-  # A fixed-size ext4 image keeps all media inside a hard 20 GiB budget, so a
+  # A fixed-size ext4 image keeps all media inside a hard 50 GiB budget, so a
   # runaway download can never fill the root disk. The image is sparse: it only
   # uses real space for the data you actually keep.
   system.activationScripts.mediaImage = {
@@ -381,6 +398,28 @@ in
 
   # ============================================================== plumbing
   systemd.services = lib.mkMerge [
+    # Grow an existing image when mediaSizeGiB is raised (the activation script
+    # above only creates a new one). Never shrinks. Online resize, no unmount.
+    { media-grow = {
+    description = "Grow the media image to ${toString mediaSizeGiB} GiB";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.RequiresMountsFor = mediaRoot;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    path = with pkgs; [ coreutils util-linux e2fsprogs gnugrep ];
+    script = ''
+      want=$(( ${toString mediaSizeGiB} * 1024 * 1024 * 1024 ))
+      have=$(stat -c %s ${mediaImage})
+      if [ "$have" -lt "$want" ]; then
+        truncate -s "$want" ${mediaImage}
+        dev=$(losetup -j ${mediaImage} | cut -d: -f1 | head -1)
+        losetup -c "$dev"
+        resize2fs "$dev"
+      fi
+    '';
+  }; }
     # Group-writable files so Jellyfin/Janitorr can delete what Sonarr imported.
     {
       sonarr.serviceConfig.UMask = lib.mkForce "0002";
