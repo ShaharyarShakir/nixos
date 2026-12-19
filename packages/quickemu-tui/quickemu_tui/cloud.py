@@ -56,13 +56,16 @@ def fetch(distro: str, cache: Path) -> Path:
     image = resolve(distro)
     part = target.with_suffix(".part")
     print(f"Downloading {image.url}")
-    subprocess.run(["curl", "-fL", "--progress-bar", "-o", str(part), image.url], check=True)
-    want = expected_digest(image)
-    with part.open("rb") as f:
-        got = hashlib.file_digest(f, "sha512" if len(want) == 128 else "sha256").hexdigest()
-    if got != want:
-        part.unlink()
-        raise RuntimeError("Checksum mismatch; the download was removed. Try again.")
+    try:
+        subprocess.run(["curl", "-fL", "--progress-bar", "-o", str(part), image.url], check=True)
+        want = expected_digest(image)
+        with part.open("rb") as f:
+            got = hashlib.file_digest(f, "sha512" if len(want) == 128 else "sha256").hexdigest()
+        if got != want:
+            raise RuntimeError("Checksum mismatch; the download was removed. Try again.")
+    except BaseException:  # failed or cancelled: keep nothing half-downloaded
+        part.unlink(missing_ok=True)
+        raise
     part.rename(target)
     return target
 
