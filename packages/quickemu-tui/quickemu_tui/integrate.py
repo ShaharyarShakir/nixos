@@ -1,5 +1,5 @@
 """Sharing a host folder, attaching a window, and opening a VM in VS Code."""
-import subprocess, time
+import os, subprocess, threading, time
 from pathlib import Path
 
 from .vm import VM, set_conf, size_bytes
@@ -49,7 +49,10 @@ def start_share(vm: VM) -> list[str]:
     log = vm.dir / "virtiofsd.log"
     with log.open("w") as out:
         # It exits by itself when the VM disconnects.
-        proc = subprocess.Popen(["virtiofsd", "--socket-path", str(sock), "--shared-dir", folder],
+        # Whoever writes in the VM, the files on this computer belong to you.
+        ids = [f"--translate-uid=squash-guest:0:{os.getuid()}:4294967295",
+               f"--translate-gid=squash-guest:0:{os.getgid()}:4294967295"]
+        proc = subprocess.Popen(["virtiofsd", "--socket-path", str(sock), "--shared-dir", folder, *ids],
                                 stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
     for _ in range(50):
         if sock.exists():
@@ -60,6 +63,7 @@ def start_share(vm: VM) -> list[str]:
     if not sock.exists():
         proc.kill()
         raise RuntimeError(f"virtiofsd did not start: {log.read_text().strip()[-300:]}")
+    threading.Thread(target=proc.wait, daemon=True).start()  # collect it when it exits
     return ["--extra_args",
             f"-object memory-backend-memfd,id=mem,size={ram},share=on -machine memory-backend=mem "
             f"-chardev socket,id=share,path={sock} -device vhost-user-fs-pci,chardev=share,tag=host"]
