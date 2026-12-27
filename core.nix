@@ -116,7 +116,34 @@ environment.systemPackages = with pkgs; [
 
   # Allow unfree packages
 
-  services.upower.enable = true;
+  # Battery safety: shut down cleanly instead of suspending until the battery
+  # dies (a dead battery also loses the clock). Must stay ordered:
+  # percentageLow > percentageCritical > percentageAction.
+  services.upower = {
+    enable = true;
+    usePercentageForPolicy = true;
+    percentageLow = 20;
+    percentageCritical = 12;
+    percentageAction = 10;
+    criticalPowerAction = "PowerOff";
+  };
+
+  # Battery health (ThinkPad L13): on AC, start charging below 90% and stop at 95%.
+  # Applied at boot and again after every resume, as firmware may reset them.
+  systemd.services.battery-charge-limits = {
+    description = "Set battery charge thresholds";
+    wantedBy = [ "multi-user.target" "post-resume.target" ];
+    after = [ "post-resume.target" ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      bat=/sys/class/power_supply/BAT0
+      [ -w $bat/charge_control_end_threshold ] || exit 0
+      # Raise the stop level first so start never exceeds it.
+      echo 95 > $bat/charge_control_end_threshold
+      echo 90 > $bat/charge_control_start_threshold
+    '';
+  };
+
   nixpkgs.config.allowUnfree = true;
   networking.firewall.enable = false;
 
