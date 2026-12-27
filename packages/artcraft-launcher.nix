@@ -6,11 +6,11 @@
 # Update with: /etc/nixos/packages/update-artcraft-launcher.sh
 stdenv.mkDerivation rec {
   pname = "artcraft-launcher";
-  version = "0.20.7";
+  version = "0.21.3";
 
   src = fetchurl {
     url = "https://github.com/storytold/craft-launcher/releases/download/v${version}/artcraft-launcher-${version}-linux-x86_64.deb";
-    hash = "sha256-CRWHhUwb81Tnml/LLGskJkUdPmHY+VIqBeHtSB0gJo8=";
+    hash = "sha256-Do1EiKnfgkLJUoEDqUlsGKrclmXCa4bPfWak7cZmlKU=";
   };
 
   nativeBuildInputs = [ dpkg autoPatchelfHook makeWrapper ];

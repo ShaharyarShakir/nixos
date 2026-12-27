@@ -26,6 +26,10 @@
       url = "github:cubic-vm/cubic";
       flake = false;
     };
+
+    # Private repo, so built from the local checkout's main branch.
+    # Update with: nix flake update dockyard
+    dockyard.url = "git+file:///home/shaharyar/01__git_repos/products/dockyard?ref=main";
   };
 
   outputs =
@@ -111,12 +115,13 @@
               # AI / dev CLIs tracked from nixpkgs-unstable for latest versions
               environment.systemPackages = [
                 unstable.claude-code
-                unstable.antigravity
+                # unstable.antigravity  # ARCHIVED 2026-12-27: uncomment to restore
                 unstable.codex
                 unstable.gh
                 unstable.glab
                 unstable.opencode
-                unstable.code-cursor
+                # unstable.code-cursor  # ARCHIVED 2026-12-27: uncomment to restore
+                inputs.dockyard.packages.x86_64-linux.default
               ];
             }
           )
@@ -125,7 +130,7 @@
           ./modules/phone.nix
           ./modules/ios-lite.nix
           ./modules/lima.nix
-          ./modules/nvidia-sync.nix
+          # ./modules/nvidia-sync.nix  # ARCHIVED 2026-12-27: uncomment to restore
           ./modules/multipass.nix
           ./modules/media-server.nix
 

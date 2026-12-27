@@ -12,7 +12,7 @@
     incus-ui-canonical
     sddm-astronaut
     talosctl
-    blender
+    # blender  # ARCHIVED 2026-12-27: uncomment to restore
     vscode
     zed-editor
     godot

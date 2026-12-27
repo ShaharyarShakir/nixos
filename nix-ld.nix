@@ -45,6 +45,13 @@
       alsa-lib
       systemd
 
+      # GPU-rendered apps (Wayland, Vulkan, OpenGL/EGL, fonts), e.g. Wu
+      wayland
+      vulkan-loader
+      libglvnd
+      fontconfig
+      freetype
+
       # Other runtime dependencies
       libuuid
     ];
