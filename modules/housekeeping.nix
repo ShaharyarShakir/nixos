@@ -12,6 +12,12 @@ let
     text = builtins.readFile ./housekeeping/dev-clean.sh;
   };
 
+  t3WorktreeClean = pkgs.writeShellApplication {
+    name = "t3-worktree-clean";
+    runtimeInputs = with pkgs; [ coreutils findutils git gnugrep ];
+    text = builtins.readFile ./housekeeping/t3-worktree-clean.sh;
+  };
+
   pruneContainers = pkgs.writeShellScript "prune-containers" ''
     export ${sysPath}
     # Unused images older than a week only; containers and volumes are kept.
@@ -62,7 +68,7 @@ in
     "e /tmp/claude-1000 - - - 7d"
   ];
 
-  environment.systemPackages = [ devClean ];
+  environment.systemPackages = [ devClean t3WorktreeClean ];
 
   systemd.user.services = {
     dev-clean = {
@@ -70,6 +76,15 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${devClean}/bin/dev-clean";
+        Nice = 19;
+        IOSchedulingClass = "idle";
+      };
+    };
+    t3-worktree-clean = {
+      description = "Remove clean, fully pushed T3 Code worktrees";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${t3WorktreeClean}/bin/t3-worktree-clean";
         Nice = 19;
         IOSchedulingClass = "idle";
       };
@@ -94,6 +109,7 @@ in
 
   systemd.user.timers = {
     dev-clean = timer "weekly";
+    t3-worktree-clean = timer "weekly";
     prune-containers = timer "weekly";
     disk-alert = {
       wantedBy = [ "timers.target" ];
