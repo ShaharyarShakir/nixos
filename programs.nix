@@ -42,7 +42,7 @@
     (pkgs.callPackage ./packages/openidea.nix { })
     (pkgs.callPackage ./packages/herdr-app.nix { })
     (pkgs.callPackage ./packages/docker-sbx.nix { })
-    (pkgs.callPackage ./packages/claude-desktop.nix { })
+    # (pkgs.callPackage ./packages/claude-desktop.nix { })  # ARCHIVED 2026-12-27: uncomment to restore
     (pkgs.callPackage ./packages/paseo-desktop.nix { })
     (pkgs.callPackage ./packages/artcraft-launcher.nix { })
     (pkgs.callPackage ./packages/quickemu-tui { })
